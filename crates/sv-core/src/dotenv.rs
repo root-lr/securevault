@@ -69,13 +69,19 @@ pub fn parse(input: &str) -> Result<Vec<Pair>> {
             i += 1;
         }
         let mut key: String = chars[key_start..i].iter().collect();
+        // `export KEY=…` is a prefix, but `export=…` (or `export =…`) defines
+        // a variable literally named `export`.
         if key == "export" {
-            skip_ws(&mut i);
-            let k2 = i;
-            while i < chars.len() && !matches!(chars[i], '=' | ' ' | '\t' | '\n' | '\r') {
-                i += 1;
+            let mut j = i;
+            skip_ws(&mut j);
+            if j < chars.len() && j > i && !matches!(chars[j], '=' | '\n' | '\r') {
+                i = j;
+                let k2 = i;
+                while i < chars.len() && !matches!(chars[i], '=' | ' ' | '\t' | '\n' | '\r') {
+                    i += 1;
+                }
+                key = chars[k2..i].iter().collect();
             }
-            key = chars[k2..i].iter().collect();
         }
         skip_ws(&mut i);
         if i >= chars.len() || chars[i] != '=' {
@@ -243,6 +249,16 @@ G= # only a comment
     fn crlf_and_duplicates() {
         let got = kv("A=1\r\nA=2\r\n");
         assert_eq!(got, vec![("A".into(), "2".into())]);
+    }
+
+    /// Found by cargo-fuzz: a variable named `export` must round-trip.
+    #[test]
+    fn variable_named_export() {
+        assert_eq!(kv("  export       export      =B"), vec![("export".into(), "B".into())]);
+        assert_eq!(kv("export=1\nexport = 2"), vec![("export".into(), "2".into())]);
+        let text = to_dotenv([("export", "B")]);
+        assert_eq!(kv(&text), vec![("export".into(), "B".into())]);
+        assert_eq!(kv("export A=1"), vec![("A".into(), "1".into())]);
     }
 
     #[test]
