@@ -17,11 +17,11 @@ repository = "https://github.com/root-lr/securevault"
 authors = ["Beaudelaire Lahoume"]
 
 [workspace.dependencies]
-sv-crypto = { path = "crates/sv-crypto" }
-sv-store = { path = "crates/sv-store" }
-sv-platform = { path = "crates/sv-platform", default-features = false }
-sv-core = { path = "crates/sv-core" }
-sv-agent = { path = "crates/sv-agent" }
+sv-crypto = { path = "crates/sv-crypto", version = "0.1.0" }
+sv-store = { path = "crates/sv-store", version = "0.1.0" }
+sv-platform = { path = "crates/sv-platform", version = "0.1.0", default-features = false }
+sv-core = { path = "crates/sv-core", version = "0.1.0" }
+sv-agent = { path = "crates/sv-agent", version = "0.1.0" }
 
 aes-gcm = { version = "0.10", features = ["zeroize"] }
 argon2 = { version = "0.5", features = ["zeroize"] }
@@ -31,12 +31,10 @@ sha2 = "0.10"
 subtle = "2.5"
 getrandom = "0.2"
 zeroize = { version = "1.7", features = ["derive"] }
-secrecy = "0.8"
 thiserror = "1"
-anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.31", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 libc = "0.2"
 clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
 clap_complete = "4.5"
