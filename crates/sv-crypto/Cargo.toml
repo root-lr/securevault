@@ -1,0 +1,23 @@
+[package]
+name = "sv-crypto"
+description = "Cryptographic core of SecureVault: key derivation, AEAD, key hierarchy, vault header format."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+aes-gcm.workspace = true
+argon2.workspace = true
+hkdf.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+getrandom.workspace = true
+zeroize.workspace = true
+thiserror.workspace = true
+data-encoding.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+hex-literal.workspace = true

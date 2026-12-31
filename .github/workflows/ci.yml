@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1" # weekly: advisories and a longer fuzz run
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  lint:
+    name: fmt + clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo clippy --locked -p sv-cli --no-default-features -- -D warnings
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --workspace --all-features
+
+  supply-chain:
+    name: cargo-deny (licenses, advisories, banned network crates)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans licenses sources
+
+  no-network:
+    name: no network code in the binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependency tree must not contain HTTP/TLS crates
+        run: |
+          tree=$(cargo tree --locked -p sv-cli -e normal --prefix none --format '{p}' | awk '{print $1}' | sort -u)
+          echo "$tree"
+          if echo "$tree" | grep -E -x '(reqwest|hyper|ureq|curl|isahc|attohttpc|openssl|openssl-sys|native-tls|rustls|tokio)'; then
+            echo "::error::network crate found in the dependency tree"; exit 1
+          fi
+      - name: Unsafe code only in sv-platform
+        run: |
+          for c in sv-crypto sv-store sv-core sv-agent; do
+            grep -q '#!\[forbid(unsafe_code)\]' crates/$c/src/lib.rs || { echo "$c lacks forbid(unsafe_code)"; exit 1; }
+          done
+          grep -q '#!\[forbid(unsafe_code)\]' crates/sv-cli/src/main.rs
+
+  fuzz:
+    name: fuzz smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - run: cargo install cargo-fuzz --locked
+      - name: Run each target
+        env:
+          SECONDS_PER_TARGET: ${{ github.event_name == 'schedule' && '1800' || '60' }}
+        run: |
+          for t in header_parse dotenv_parse recovery_decode aead_open; do
+            cargo +nightly fuzz run "$t" -- -max_total_time="$SECONDS_PER_TARGET"
+          done
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts

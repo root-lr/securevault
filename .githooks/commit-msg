@@ -1,0 +1,8 @@
+#!/bin/sh
+# Rejette un message de commit qui mentionne un outil d'IA ou une attribution automatique.
+PATTERN='co-authored-by|generated (with|by)|claude|anthropic|chatgpt|openai|copilot|ai-generated|claude\.(ai|com)|🤖'
+if grep -qiE "$PATTERN" "$1"; then
+  echo "commit-msg: message refusé (attribution interdite) :" >&2
+  grep -inE "$PATTERN" "$1" >&2
+  exit 1
+fi

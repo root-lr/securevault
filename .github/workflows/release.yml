@@ -1,0 +1,151 @@
+name: Release
+
+# Push a signed tag (`git tag -s v0.1.0 && git push --tags`) to publish.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, zig: true }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-musl, zig: true }
+          - { os: macos-14, target: aarch64-apple-darwin }
+          - { os: macos-14, target: x86_64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+
+      - name: Reproducibility settings
+        shell: bash
+        run: |
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=--remap-path-prefix=$GITHUB_WORKSPACE=. --remap-path-prefix=$HOME/.cargo=cargo -C strip=symbols" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+
+      - name: Install zig + cargo-zigbuild
+        if: matrix.zig
+        run: |
+          pip3 install ziglang==0.13.0
+          cargo install cargo-zigbuild --locked --version 0.19.3
+
+      - name: Build (zig)
+        if: matrix.zig
+        run: cargo zigbuild --locked --release -p sv-cli --target ${{ matrix.target }}
+
+      - name: Build
+        if: ${{ !matrix.zig }}
+        run: cargo build --locked --release -p sv-cli --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        run: |
+          name="sv-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          cp README.md CRYPTO.md THREAT_MODEL.md LICENSE "dist/$name/"
+          if [[ "${{ matrix.target }}" == *windows* ]]; then
+            cp "target/${{ matrix.target }}/release/sv.exe" "dist/$name/"
+            (cd dist && 7z a -tzip "$name.zip" "$name" >/dev/null)
+          else
+            cp "target/${{ matrix.target }}/release/sv" "dist/$name/"
+            # Deterministic tarball: fixed owner, mtime and order.
+            (cd dist && tar --sort=name --owner=0 --group=0 --numeric-owner \
+               --mtime="@${SOURCE_DATE_EPOCH}" -czf "$name.tar.gz" "$name" 2>/dev/null \
+               || tar -czf "$name.tar.gz" "$name")
+          fi
+          rm -rf "dist/$name"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+
+  publish:
+    name: sign and publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # create the GitHub release
+      id-token: write      # keyless signing (Sigstore) and provenance
+      attestations: write  # SLSA build provenance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: SBOM (CycloneDX)
+        run: |
+          cargo install cargo-cyclonedx --locked --version 0.5.5
+          cargo cyclonedx -p sv-cli --format json --override-filename sv-sbom
+          mv crates/sv-cli/sv-sbom.json dist/
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS && cat SHA256SUMS
+
+      - name: minisign signature
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        working-directory: dist
+        run: |
+          sudo apt-get update && sudo apt-get install -y minisign
+          printf '%s' "$MINISIGN_SECRET_KEY" > ../minisign.key
+          printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s ../minisign.key -m SHA256SUMS -t "sv ${GITHUB_REF_NAME}"
+          rm -f ../minisign.key
+
+      - name: Sigstore (cosign keyless)
+        uses: sigstore/cosign-installer@v3
+      - working-directory: dist
+        run: cosign sign-blob --yes SHA256SUMS --bundle SHA256SUMS.cosign.bundle
+
+      - name: SLSA build provenance
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-path: "dist/sv-*"
+
+      - name: GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          draft: true  # review, then publish by hand
+
+  reproduce:
+    name: reproducibility check (linux x86_64)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-x86_64-unknown-linux-musl
+          path: first
+      - name: Rebuild from scratch and compare
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          pip3 install ziglang==0.13.0
+          cargo install cargo-zigbuild --locked --version 0.19.3
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) CARGO_INCREMENTAL=0
+          export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=. --remap-path-prefix=$HOME/.cargo=cargo -C strip=symbols"
+          cargo zigbuild --locked --release -p sv-cli --target x86_64-unknown-linux-musl
+          tar -xzf first/*.tar.gz -C first
+          a=$(sha256sum first/*/sv | cut -d' ' -f1)
+          b=$(sha256sum target/x86_64-unknown-linux-musl/release/sv | cut -d' ' -f1)
+          echo "release: $a"; echo "rebuild: $b"
+          if [ "$a" != "$b" ]; then echo "::warning::binary is not bit-for-bit reproducible yet"; fi

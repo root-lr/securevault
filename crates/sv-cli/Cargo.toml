@@ -1,0 +1,39 @@
+[package]
+name = "sv-cli"
+description = "SecureVault: local-first encrypted secrets manager for developers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["secrets", "dotenv", "encryption", "cli", "security"]
+categories = ["command-line-utilities", "cryptography"]
+
+[[bin]]
+name = "sv"
+path = "src/main.rs"
+
+[features]
+default = ["clipboard"]
+clipboard = ["sv-platform/clipboard"]
+
+[dependencies]
+sv-crypto.workspace = true
+sv-core.workspace = true
+sv-agent.workspace = true
+sv-platform = { workspace = true, default-features = false }
+clap.workspace = true
+clap_complete.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+time.workspace = true
+data-encoding.workspace = true
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+rusqlite.workspace = true
+assert_cmd.workspace = true
+predicates.workspace = true
+tempfile.workspace = true
+serde_json.workspace = true

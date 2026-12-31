@@ -1,0 +1,23 @@
+[package]
+name = "sv-core"
+description = "Business logic of SecureVault: vault, profiles, entries, audit, import/export."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sv-crypto.workspace = true
+sv-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+thiserror.workspace = true
+dirs.workspace = true
+toml.workspace = true
+data-encoding.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+tempfile.workspace = true
+proptest.workspace = true

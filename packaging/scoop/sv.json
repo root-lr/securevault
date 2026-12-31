@@ -1,0 +1,26 @@
+{
+    "version": "VERSION",
+    "description": "Local-first encrypted secrets manager for developers",
+    "homepage": "https://github.com/root-lr/securevault",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/root-lr/securevault/releases/download/vVERSION/sv-vVERSION-x86_64-pc-windows-msvc.zip",
+            "hash": "SHA256_X86_64_WINDOWS",
+            "extract_dir": "sv-vVERSION-x86_64-pc-windows-msvc"
+        }
+    },
+    "bin": "sv.exe",
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/root-lr/securevault/releases/download/v$version/sv-v$version-x86_64-pc-windows-msvc.zip",
+                "extract_dir": "sv-v$version-x86_64-pc-windows-msvc"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS"
+        }
+    }
+}

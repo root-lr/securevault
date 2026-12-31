@@ -1,0 +1,65 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/sv-crypto",
+    "crates/sv-store",
+    "crates/sv-platform",
+    "crates/sv-core",
+    "crates/sv-agent",
+    "crates/sv-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/root-lr/securevault"
+authors = ["Beaudelaire Lahoume"]
+
+[workspace.dependencies]
+sv-crypto = { path = "crates/sv-crypto" }
+sv-store = { path = "crates/sv-store" }
+sv-platform = { path = "crates/sv-platform", default-features = false }
+sv-core = { path = "crates/sv-core" }
+sv-agent = { path = "crates/sv-agent" }
+
+aes-gcm = { version = "0.10", features = ["zeroize"] }
+argon2 = { version = "0.5", features = ["zeroize"] }
+hkdf = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
+subtle = "2.5"
+getrandom = "0.2"
+zeroize = { version = "1.7", features = ["derive"] }
+secrecy = "0.8"
+thiserror = "1"
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.31", features = ["bundled"] }
+libc = "0.2"
+clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
+clap_complete = "4.5"
+rpassword = "7"
+time = { version = "0.3", features = ["formatting", "macros"] }
+data-encoding = "2.6"
+dirs = "5"
+toml = "0.8"
+proptest = "1"
+hex-literal = "0.4"
+tempfile = "3"
+assert_cmd = "2"
+predicates = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+opt-level = 3
+
+# Tests exercise Argon2 a lot: keep them fast.
+[profile.dev.package."*"]
+opt-level = 2
+[profile.test.package."*"]
+opt-level = 2
